@@ -1,0 +1,226 @@
+
+
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Player = Players.LocalPlayer
+local Remote = ReplicatedStorage:WaitForChild("SecureRemote")
+
+
+local sessionToken = nil
+local connected = false
+local ScriptHistory = {}
+local MAX_HISTORY = 10
+
+
+local Env = {
+	print = print,
+	warn = warn,
+	error = error,
+	task = task,
+	wait = task.wait,
+	game = game,
+	workspace = workspace,
+	script = script,
+	Remote = Remote,
+}
+
+setmetatable(Env, { __index = getfenv() })
+
+
+local function execute(code)
+	local f, compileErr = loadstring(code)
+	if not f then
+		return false, "Compile Error: " .. compileErr
+	end
+	setfenv(f, Env)
+
+	local ok, runtimeErr = pcall(f)
+	if not ok then
+		return false, "Runtime Error: " .. runtimeErr
+	end
+	return true
+end
+
+local function addHistory(code)
+	if code == "" then return end
+	table.insert(ScriptHistory, 1, code)
+	if #ScriptHistory > MAX_HISTORY then
+		table.remove(ScriptHistory)
+	end
+end
+
+
+local NEON_GREEN = Color3.fromRGB(0, 255, 140)
+local NEON_DARK = Color3.fromRGB(10, 15, 12)
+
+local function neonStroke(obj)
+	local s = Instance.new("UIStroke", obj)
+	s.Color = NEON_GREEN
+	s.Thickness = 1.5
+	s.Transparency = 0.2
+end
+
+local function pulse(obj)
+	local t = TweenService:Create(
+		obj,
+		TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{BackgroundTransparency = 0.15}
+	)
+	t:Play()
+end
+
+
+local gui = Instance.new("ScreenGui", Player.PlayerGui)
+gui.Name = "NeonExecutorGUI"
+gui.ResetOnSpawn = false
+
+local main = Instance.new("Frame", gui)
+main.AnchorPoint = Vector2.new(0.5,0.5)
+main.Position = UDim2.new(0.5,0,0.5,0)
+main.Size = UDim2.new(0.92,0,0.85,0)
+main.BackgroundColor3 = NEON_DARK
+Instance.new("UICorner", main).CornerRadius = UDim.new(0,14)
+neonStroke(main)
+
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1,0,0,40)
+title.Text = "NEON EXECUTOR // SECURE REMOTE"
+title.Font = Enum.Font.Code
+title.TextSize = 18
+title.TextColor3 = NEON_GREEN
+title.BackgroundTransparency = 1
+
+
+local codeBox = Instance.new("TextBox", main)
+codeBox.Position = UDim2.new(0.03,0,0.08,0)
+codeBox.Size = UDim2.new(0.64,0,0.55,0)
+codeBox.MultiLine = true
+codeBox.ClearTextOnFocus = false
+codeBox.TextWrapped = true
+codeBox.TextXAlignment = Left
+codeBox.TextYAlignment = Top
+codeBox.Font = Enum.Font.Code
+codeBox.TextSize = 14
+codeBox.TextColor3 = NEON_GREEN
+codeBox.BackgroundColor3 = Color3.fromRGB(5,10,8)
+codeBox.Text = "-- neon executor ready"
+Instance.new("UICorner", codeBox)
+neonStroke(codeBox)
+
+
+local errorLabel = Instance.new("TextLabel", main)
+errorLabel.Position = UDim2.new(0.03,0,0.65,0)
+errorLabel.Size = UDim2.new(0.94,0,0.07,0)
+errorLabel.TextWrapped = true
+errorLabel.Font = Enum.Font.Code
+errorLabel.TextSize = 14
+errorLabel.TextColor3 = Color3.fromRGB(255,80,80)
+errorLabel.BackgroundTransparency = 1
+errorLabel.TextXAlignment = Left
+
+
+local history = Instance.new("Frame", main)
+history.Position = UDim2.new(0.7,0,0.08,0)
+history.Size = UDim2.new(0.27,0,0.55,0)
+history.BackgroundColor3 = Color3.fromRGB(5,10,8)
+Instance.new("UICorner", history)
+neonStroke(history)
+
+local historyTitle = Instance.new("TextLabel", history)
+historyTitle.Size = UDim2.new(1,0,0,28)
+historyTitle.Text = "SCRIPT HISTORY"
+historyTitle.Font = Enum.Font.Code
+historyTitle.TextSize = 13
+historyTitle.TextColor3 = NEON_GREEN
+historyTitle.BackgroundTransparency = 1
+
+local list = Instance.new("UIListLayout", history)
+list.Padding = UDim.new(0,6)
+
+local function refreshHistory()
+	for _,v in ipairs(history:GetChildren()) do
+		if v:IsA("TextButton") then v:Destroy() end
+	end
+	for i,code in ipairs(ScriptHistory) do
+		local b = Instance.new("TextButton", history)
+		b.Size = UDim2.new(0.9,0,0,26)
+		b.Text = "SCRIPT_"..i
+		b.Font = Enum.Font.Code
+		b.TextSize = 12
+		b.TextColor3 = NEON_GREEN
+		b.BackgroundColor3 = Color3.fromRGB(10,20,15)
+		Instance.new("UICorner", b)
+		neonStroke(b)
+		b.MouseButton1Click:Connect(function()
+			codeBox.Text = code
+		end)
+	end
+end
+
+
+local function neonBtn(text,posY)
+	local b = Instance.new("TextButton", main)
+	b.Position = UDim2.new(0.03,0,posY,0)
+	b.Size = UDim2.new(0.3,0,0.08,0)
+	b.Text = text
+	b.Font = Enum.Font.Code
+	b.TextSize = 14
+	b.TextColor3 = NEON_GREEN
+	b.BackgroundColor3 = Color3.fromRGB(10,20,15)
+	Instance.new("UICorner", b)
+	neonStroke(b)
+	pulse(b)
+	return b
+end
+
+local runBtn = neonBtn("EXECUTE", 0.75)
+local clearBtn = neonBtn("CLEAR", 0.85)
+
+
+local status = Instance.new("TextLabel", main)
+status.Position = UDim2.new(0.36,0,0.75,0)
+status.Size = UDim2.new(0.61,0,0.07,0)
+status.Text = "REMOTE: DISCONNECTED"
+status.Font = Enum.Font.Code
+status.TextSize = 14
+status.TextColor3 = Color3.fromRGB(255,80,80)
+status.BackgroundTransparency = 1
+
+local handshakeBtn = neonBtn("HANDSHAKE", 0.85)
+handshakeBtn.Position = UDim2.new(0.36,0,0.85,0)
+
+
+runBtn.MouseButton1Click:Connect(function()
+	errorLabel.Text = ""
+	local ok, err = execute(codeBox.Text)
+	if not ok then
+		errorLabel.Text = err
+	else
+		addHistory(codeBox.Text)
+		refreshHistory()
+	end
+end)
+
+clearBtn.MouseButton1Click:Connect(function()
+	codeBox.Text = ""
+	errorLabel.Text = ""
+end)
+
+handshakeBtn.MouseButton1Click:Connect(function()
+	Remote:FireServer({ type = "handshake" })
+end)
+
+Remote.OnClientEvent:Connect(function(packet)
+	if packet.type == "handshake_ok" then
+		sessionToken = packet.token
+		connected = true
+		status.Text = "REMOTE: CONNECTED"
+		status.TextColor3 = NEON_GREEN
+	end
+end)
+
+print("Neon Hacker Executor Loaded")
